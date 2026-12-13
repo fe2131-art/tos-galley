@@ -1,0 +1,156 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Galley 1.3.0 is a self-hosted project
+    # workspace in one container on your
+    # TerraMaster NAS: a web UI at
+    # http://<NAS>:18995/ holding each
+    # project's tasks, website copy with
+    # draft/review/approved states and client
+    # sign-off links, calendar, supplier
+    # directory and file library. Packaged
+    # unmodified from the upstream author's
+    # official Docker Hub image
+    # kevincardwell/galley:1.3.0,
+    # version-pinned for amd64 and arm64
+    # (verified from the Docker Hub API), not
+    # latest. One Next.js container with an
+    # embedded SQLite database; no external
+    # database or service is needed. Licence:
+    # MIT (upstream LICENCE bundled verbatim
+    # as upstream-LICENSE.txt). Galley is a
+    # trademark of its owner and the name is
+    # not used to endorse this package.
+    image: kevincardwell/galley:1.3.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # One mount: the whole app data folder is
+    # /data inside the container. It holds
+    # the SQLite database galley.db (plus
+    # its -wal/-shm files), uploads/, site
+    # git working copies under sites/, and
+    # backups/. Privacy: user accounts,
+    # password hashes, session and share
+    # tokens, project content and uploaded
+    # files live only in this folder.
+    # Mail credentials (SMTP password or
+    # provider API key) and website git
+    # access tokens you configure are stored
+    # in the database in plain text, as
+    # upstream documents, so treat this
+    # folder and any backup of it as a
+    # secret; deleting the folder deletes
+    # the data. Copy the folder only with
+    # Galley stopped (the database is in WAL
+    # mode), or use the in-app backup zip.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__:/data
+    # Web UI is this one published port:
+    # http://<NAS>:18995/ (3000 inside the
+    # container). Plain HTTP.
+    # Authentication: no fixed or default
+    # credential is packaged. On first start
+    # open http://<NAS>:18995/ promptly and
+    # create the first account, which becomes
+    # the administrator; until you do, anyone
+    # who can reach the port could claim it,
+    # so claim it immediately after
+    # installing. There is no public sign-up
+    # afterwards: Galley is invite-only and
+    # invited members see only the projects
+    # they are added to. Client share links
+    # need no account, so treat each link as
+    # a credential for that project. Keep
+    # port 18995 on a trusted LAN only; never
+    # expose it to the internet or forward it
+    # through your router. Put a reverse
+    # proxy with HTTPS in front for any
+    # wider access.
+    ports:
+      - "18995:3000"
+    # GALLEY_URL is packaged as the
+    # placeholder http://localhost:18995 on
+    # purpose: any http:// value stops
+    # Galley marking the session cookie
+    # Secure, which is what lets sign-in work
+    # over plain HTTP at the NAS address.
+    # The NAS address is unknown at packaging
+    # time, so before sending invite, share
+    # or calendar links, change GALLEY_URL
+    # in the TOS Container Manager to the
+    # address people actually use, for
+    # example http://<NAS-IP>:18995 or your
+    # public https address behind a reverse
+    # proxy; it overrides the in-app base URL
+    # setting on every start. TRUSTED_PROXY_HOPS=0
+    # because this package is reached
+    # directly: forwarded headers are ignored
+    # for rate limiting instead of trusted.
+    # Reverse-proxy header sign-in
+    # (GALLEY_AUTH_HEADERS) is explicitly
+    # off, its upstream default, and no
+    # proxy secret is configured; do not
+    # enable it unless Galley is reachable
+    # only through that proxy. No mail
+    # provider, git token or other external
+    # service is configured, and this file
+    # contains no credential.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - GALLEY_URL=http://localhost:18995
+      - TRUSTED_PROXY_HOPS=0
+      - GALLEY_AUTH_HEADERS=0
+      - PUID=1000
+      - PGID=1000
+    # Runs as the unprivileged user
+    # 1000:1000 from the first process; no
+    # root phase. Upstream's entrypoint
+    # normally starts as root only to chown
+    # /data and then drops to PUID:PGID
+    # before starting the app, and it
+    # supports being started directly as a
+    # non-root user instead, which is what
+    # this package does. Everything Galley
+    # writes is inside /data (the app data
+    # folder above: database, uploads, site
+    # working copies, backups), and it
+    # listens on the unprivileged port 3000,
+    # so no root operation is needed. The
+    # app data folder must be writable by
+    # uid/gid 1000. No privileged mode, host
+    # networking or devices are used.
+    user: "1000:1000"
+    # Real probe, the same one the image
+    # itself declares: /api/health answers
+    # 200 only when the database responds
+    # and /data is writable with free space.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    # Third-party API disclosure: Galley
+    # sends no telemetry or analytics (the
+    # image also sets NEXT_TELEMETRY_DISABLED=1)
+    # and makes no update check. As packaged
+    # it contacts outside systems only for
+    # things you configure or trigger
+    # yourself: sending mail through an SMTP
+    # server or a Resend, Postmark, SendGrid
+    # or Mailgun account you set up in
+    # Admin, and cloning, fetching or pushing
+    # a website git repository over https
+    # (GitHub or another https host) for a
+    # project whose Site tab you connect,
+    # using a token you supply. Invite and
+    # share links are opened by the people
+    # you send them to; nothing is sent to
+    # the Galley project or this package's
+    # publisher.
+
+x-app-meta:
+  web:
+    port: 18995
+    protocol: http
